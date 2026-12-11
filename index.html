@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#267a43"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="農產品拍賣">
+<link rel="manifest" href="manifest.json">
+<title>農產品拍賣管理</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;color:#17231b;background:#f3f6f3}
+*{box-sizing:border-box}body{margin:0;padding:0 0 84px}.top{background:#267a43;color:white;padding:18px 16px 16px;font-size:21px;font-weight:800;position:sticky;top:0;z-index:2}
+.wrap{padding:14px;max-width:720px;margin:auto}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.stat{border-radius:14px;padding:12px;background:white;box-shadow:0 1px 5px #0001}.stat small{color:#657268}.stat b{display:block;font-size:22px;margin-top:4px}
+.tabs{display:flex;background:#e5ece6;border-radius:12px;padding:4px;margin:14px 0 10px}.tabs button{flex:1;border:0;background:transparent;padding:11px;border-radius:9px;font-weight:700;color:#526056}.tabs button.active{background:white;color:#267a43;box-shadow:0 1px 4px #0001}
+input,select{width:100%;padding:12px;border:1px solid #d5ded7;border-radius:10px;background:white;font-size:16px;margin:5px 0 10px}label{font-size:13px;color:#536158;font-weight:700}
+.card{background:white;border-radius:14px;padding:12px;margin:9px 0;display:flex;gap:11px;align-items:center;box-shadow:0 1px 5px #0001}.stripe{width:8px;align-self:stretch;border-radius:9px}.info{flex:1;min-width:0}.lotno{font-size:20px;font-weight:800}.crop{font-weight:700;margin-top:2px}.price{font-size:14px;color:#56645a;margin-top:3px}
+button{font-size:14px;border:0;border-radius:10px;padding:10px 12px;font-weight:700;cursor:pointer}.buy{background:#e4f3e7;color:#176b32}.restore{background:#e8effb;color:#245caa}.del{background:#f5eeee;color:#a34848;margin-top:5px}.fab{position:fixed;right:20px;bottom:20px;width:58px;height:58px;border-radius:50%;background:#267a43;color:white;font-size:30px;box-shadow:0 4px 12px #0003}
+.empty{text-align:center;color:#879188;padding:38px 10px}.hidden{display:none!important}.panel{background:white;border-radius:14px;padding:14px;margin-top:12px}.panel h3{margin:0 0 10px}.total{font-size:25px;font-weight:800;color:#267a43}.hint{font-size:12px;color:#758078;line-height:1.6}
+dialog{border:0;border-radius:18px;width:calc(100% - 28px);max-width:460px;padding:18px;box-shadow:0 10px 40px #0004}dialog::backdrop{background:#0006}.actions{display:flex;gap:8px;margin-top:10px}.actions button{flex:1}.primary{background:#267a43;color:white}.secondary{background:#edf1ed;color:#39483d}
+</style></head>
+<body>
+<div class="top">🥬 農產品拍賣管理</div>
+<main class="wrap">
+<div class="stats">
+ <div class="stat"><small>待拍賣</small><b id="pendingCount">0</b></div>
+ <div class="stat"><small>已買到</small><b id="boughtCount">0</b></div>
+ <div class="stat"><small>今日總額</small><b id="todayTotal" style="font-size:18px">0</b></div>
+</div>
+<div class="tabs"><button id="tabPending" class="active" onclick="setTab(false)">待拍賣</button><button id="tabBought" onclick="setTab(true)">已買到</button></div>
+<input id="search" placeholder="搜尋拍賣編號或農產品…" oninput="render()">
+<section id="list"></section>
+<section class="panel"><h3>📊 今日購買統計</h3><div class="total" id="totalLarge">$0</div><div class="hint" id="todayDetail">尚無成交紀錄</div></section>
+<p class="hint">資料儲存在這台手機的瀏覽器中。請勿清除此網站的瀏覽資料，以免資料被刪除。</p>
+</main>
+<button class="fab" onclick="openAdd()" aria-label="新增">＋</button>
+<dialog id="addDialog">
+<h3 style="margin-top:0">新增拍賣項目</h3>
+<label>拍賣編號</label><input id="number" placeholder="例如：001" autocomplete="off">
+<label>農產品種類</label><select id="crop"></select>
+<label>價格（元，可先留空）</label><input id="price" type="number" inputmode="decimal" min="0" placeholder="輸入成交價格">
+<div class="actions"><button class="secondary" onclick="closeAdd()">取消</button><button class="primary" onclick="addLot()">新增項目</button></div>
+</dialog>
+<script>
+const cropData=[
+ ['高麗菜','#2e9d50'],['大白菜','#75a843'],['白蘿蔔','#3979c6'],['紅蘿蔔','#e87525'],
+ ['馬鈴薯','#9a6b3f'],['地瓜','#9b59b6'],['洋蔥','#b45c91'],['番茄','#e34d4d'],
+ ['青蔥','#159b83'],['玉米','#d6a51d'],['其他','#777777']
+];
+let lots=JSON.parse(localStorage.getItem('auctionLots')||'[]'),showBought=false;
+const $=id=>document.getElementById(id);
+function persist(){localStorage.setItem('auctionLots',JSON.stringify(lots));render()}
+function money(n){return '$'+Number(n||0).toLocaleString('zh-TW')}
+function today(){let d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function setTab(v){showBought=v;$('tabPending').classList.toggle('active',!v);$('tabBought').classList.toggle('active',v);render()}
+function render(){
+ let pending=lots.filter(x=>!x.bought),bought=lots.filter(x=>x.bought),todayLots=bought.filter(x=>x.boughtDate===today());
+ $('pendingCount').textContent=pending.length;$('boughtCount').textContent=bought.length;
+ let sum=todayLots.reduce((a,x)=>a+Number(x.price||0),0);$('todayTotal').textContent=money(sum);$('totalLarge').textContent=money(sum);
+ $('todayDetail').textContent=todayLots.length?`今日成交 ${todayLots.length} 筆：`+todayLots.map(x=>x.crop+' '+money(x.price)).join('、'):'尚無成交紀錄';
+ let q=$('search').value.trim().toLowerCase();
+ let arr=lots.filter(x=>x.bought===showBought&&(`${x.number} ${x.crop}`).toLowerCase().includes(q));
+ $('list').innerHTML=arr.length?'':'<div class="empty">'+(showBought?'目前沒有已買到的項目':'目前沒有待拍賣項目，按右下角＋新增')+'</div>';
+ arr.forEach(x=>{
+  let color=(cropData.find(c=>c[0]===x.crop)||cropData[cropData.length-1])[1];
+  let el=document.createElement('article');el.className='card';
+  let stripe=document.createElement('div');stripe.className='stripe';stripe.style.background=color;
+  let info=document.createElement('div');info.className='info';
+  let no=document.createElement('div');no.className='lotno';no.textContent='編號 '+x.number;
+  let crop=document.createElement('div');crop.className='crop';crop.style.color=color;crop.textContent=x.crop;
+  let price=document.createElement('div');price.className='price';price.textContent='價格：'+(x.price!==''?money(x.price):'未填寫')+(x.boughtDate?' · '+x.boughtDate:'');
+  info.append(no,crop,price);let actions=document.createElement('div');
+  let btn=document.createElement('button');btn.className=x.bought?'restore':'buy';btn.textContent=x.bought?'恢復':'買到了';btn.onclick=()=>{if(x.bought){x.bought=false;x.boughtDate=''}else{x.bought=true;x.boughtDate=today()}persist()};
+  let del=document.createElement('button');del.className='del';del.textContent='刪除';del.onclick=()=>{if(confirm('確定刪除編號 '+x.number+'？')){lots=lots.filter(a=>a.id!==x.id);persist()}};
+  actions.append(btn,del);el.append(stripe,info,actions);$('list').append(el);
+ });
+}
+function openAdd(){$('number').value='';$('price').value='';$('addDialog').showModal();$('number').focus()}
+function closeAdd(){$('addDialog').close()}
+function addLot(){let n=$('number').value.trim();if(!n){alert('請輸入拍賣編號');return}lots.push({id:Date.now()+Math.random(),number:n,crop:$('crop').value,price:$('price').value,bought:false,boughtDate:''});persist();closeAdd()}
+cropData.forEach(c=>{let o=document.createElement('option');o.value=c[0];o.textContent=c[0];$('crop').append(o)});
+render();
+if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script></body></html>

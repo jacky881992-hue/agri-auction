@@ -1,0 +1,9 @@
+{
+  "name": "農產品拍賣管理",
+  "short_name": "農產品拍賣",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f3f6f3",
+  "theme_color": "#267a43",
+  "icons": []
+}
